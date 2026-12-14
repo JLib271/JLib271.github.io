@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UTSF Roster Merge</title>
+<meta name="robots" content="noindex">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="merge-core.js"></script>
+<style>
+  :root { --ink:#1d2a24; --muted:#5b6b63; --line:#d7dfda; --bg:#f6f8f7; --card:#fff; --accent:#18453b; --accent-2:#2f6f5e; --warn:#8a5a00; --warn-bg:#fff6e0; --err:#9b1c1c; --err-bg:#fdecec; --ok-bg:#e8f3ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:760px; margin:0 auto; padding:40px 20px 64px; }
+  h1 { font-size:1.6rem; margin:0 0 6px; letter-spacing:-.01em; }
+  .lede { color:var(--muted); margin:0 0 24px; }
+  .privacy { display:flex; gap:10px; align-items:flex-start; background:var(--ok-bg); border-radius:8px; padding:12px 14px; font-size:.92rem; margin-bottom:24px; }
+  .privacy svg { flex:none; margin-top:2px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:22px; margin-bottom:18px; }
+  .step { font-size:.78rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--accent-2); margin:0 0 10px; }
+  #drop { border:2px dashed var(--line); border-radius:10px; padding:30px 16px; text-align:center; cursor:pointer; transition:.15s; }
+  #drop:hover, #drop.over { border-color:var(--accent-2); background:#f1f7f4; }
+  #drop strong { color:var(--accent); }
+  #drop small { display:block; color:var(--muted); margin-top:4px; }
+  .slots { list-style:none; padding:0; margin:16px 0 0; display:grid; gap:8px; }
+  .slots li { display:flex; justify-content:space-between; gap:12px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:.93rem; }
+  .slots .kind { font-weight:600; }
+  .slots .file { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .slots li.have { border-color:#9cc7b6; background:#f4faf7; }
+  .slots li.have .file { color:var(--ink); }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:11px 18px; cursor:pointer; }
+  .primary { background:var(--accent); color:#fff; }
+  .primary:disabled { background:#b9c7c0; cursor:not-allowed; }
+  .ghost { background:transparent; color:var(--accent-2); padding:11px 6px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:16px; }
+  .msg { border-radius:8px; padding:12px 14px; margin-top:14px; white-space:pre-line; font-size:.93rem; }
+  .msg.err { background:var(--err-bg); color:var(--err); }
+  .msg.warn { background:var(--warn-bg); color:var(--warn); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:10px; margin:6px 0 16px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .stat b { display:block; font-size:1.5rem; font-variant-numeric:tabular-nums; }
+  .stat span { font-size:.82rem; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  td { padding:6px 4px; border-bottom:1px solid var(--line); }
+  td:last-child { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  details { margin-top:18px; font-size:.92rem; }
+  details summary { cursor:pointer; font-weight:600; color:var(--accent-2); }
+  details li { margin:4px 0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>UTSF Roster Merge</h1>
+  <p class="lede">Combine the MSU PERA file, the MEA NetForum report and the Action Builder export into a single spreadsheet. Membership status is filled in, MSU emails are completed, and every discrepancy is listed for review.</p>
+
+  <div class="privacy">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#18453b" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <div><b>Your files stay on this computer.</b> Everything is processed inside your browser. Nothing is uploaded or stored, and closing the tab clears it all.</div>
+  </div>
+
+  <section class="card">
+    <p class="step">1 · Add the three files</p>
+    <div id="drop" tabindex="0" role="button" aria-label="Choose files">
+      <strong>Drop the three .xlsx files here</strong> or click to choose them
+      <small>Any order. The tool works out which file is which.</small>
+    </div>
+    <input id="picker" type="file" accept=".xlsx,.xls,.csv" multiple hidden>
+    <ul class="slots">
+      <li data-kind="pera"><span class="kind">MSU PERA</span><span class="file">not added</span></li>
+      <li data-kind="nf"><span class="kind">MEA NetForum report</span><span class="file">not added</span></li>
+      <li data-kind="ab"><span class="kind">Action Builder export</span><span class="file">not added</span></li>
+    </ul>
+    <div id="fileMsg" class="msg err" hidden></div>
+    <div class="row">
+      <button id="go" class="primary" disabled>Merge files</button>
+      <button id="reset" class="ghost" hidden>Start over</button>
+    </div>
+  </section>
+
+  <section class="card" id="results" hidden>
+    <p class="step">2 · Download the result</p>
+    <div class="stats" id="stats"></div>
+    <table id="qtable"></table>
+    <div class="row"><button id="dl" class="primary">Download merged file</button><span id="fname" style="color:var(--muted);font-size:.9rem"></span></div>
+  </section>
+
+  <details>
+    <summary>How the merge works</summary>
+    <ul>
+      <li><b>One row per person</b>, based on the MSU PERA file. A person's extra PERA rows (several raises or actions) become numbered columns in the order the rows appear.</li>
+      <li><b>NetID and MSU email</b> come from PERA's MSU Email and are always filled in. Every other address from any file is kept under "Other Email", with its source.</li>
+      <li><b>Matching across files</b> uses MSU email (including department addresses such as @egr.msu.edu), then personal email via Action Builder, then exact name, then similar name. Name-based matches are flagged for you to verify.</li>
+      <li><b>Membership</b> comes from NetForum: "Member" means Member, while NH-OBUM and OBUM mean Non-member. Anyone not found in NetForum is marked <i>Status unknown</i>.</li>
+      <li><b>Flagged for review:</b> suggested or name-only matches, people missing from NetForum, people in a union file but not in PERA, duplicates, the same email on two different people, MSU emails that differ between files, last-name differences, and PERA rows for one person that disagree on name or department.</li>
+      <li>The download has two sheets: <b>Merged</b> and <b>Questions to resolve</b>. The second lists one issue per row and has a blank Resolution column for notes.</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+(function () {
+  const files = {};          // kind -> {name, workbook}
+  let result = null;
+  const $ = id => document.getElementById(id);
+  const drop = $('drop'), picker = $('picker'), fileMsg = $('fileMsg');
+
+  if (!window.XLSX) {
+    showErr('The spreadsheet library could not load (cdn.sheetjs.com). Check your internet connection or network filters, then reload the page.');
+  }
+
+  drop.addEventListener('click', () => picker.click());
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.click(); } });
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+  picker.addEventListener('change', () => { addFiles(picker.files); picker.value = ''; });
+  $('reset').addEventListener('click', reset);
+  $('go').addEventListener('click', run);
+  $('dl').addEventListener('click', () => result && XLSX.writeFile(result.workbook, result.filename, { compression: true }));
+
+  function showErr(t) { fileMsg.textContent = t; fileMsg.hidden = false; }
+
+  const KEYS = { pera: ['Person ID', 'MSU Email'], nf: ['Member Number', 'Member Type'], ab: ['action_builder_id', 'email_1'] };
+  function kindOf(wb) {
+    for (const sn of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' }).slice(0, 20);
+      for (const r of rows) {
+        const h = r.map(v => String(v).trim());
+        for (const [k, keys] of Object.entries(KEYS)) if (keys.every(x => h.includes(x))) return k;
+      }
+    }
+    return null;
+  }
+
+  async function addFiles(fileList) {
+    const list = Array.from(fileList);
+    fileMsg.hidden = true;
+    const errs = [];
+    for (const f of list) {
+      try {
+        const buf = await f.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const k = kindOf(wb);
+        if (!k) { errs.push(`"${f.name}" doesn't look like the PERA, NetForum or Action Builder file. Check that its column headers haven't been changed.`); continue; }
+        files[k] = { name: f.name, workbook: wb };
+      } catch (e) {
+        const m = String(e && e.message || e);
+        if (/encrypt|password|CFB|EncryptionInfo/i.test(m))
+          errs.push(`"${f.name}" is password-protected or has a sensitivity label, so the browser can't open it. Open it in Excel, then use File → Save As → Excel Workbook (.xlsx). Remove any password or sensitivity label if you're allowed to, and add the new copy here.`);
+        else errs.push(`Couldn't read "${f.name}": ${m}`);
+      }
+    }
+    if (errs.length) showErr(errs.join('\n\n'));
+    render();
+  }
+
+  function render() {
+    document.querySelectorAll('.slots li').forEach(li => {
+      const f = files[li.dataset.kind];
+      li.classList.toggle('have', !!f);
+      li.querySelector('.file').textContent = f ? '✓ ' + f.name : 'not added';
+    });
+    const n = Object.keys(files).length;
+    $('go').disabled = n < 3;
+    $('reset').hidden = n === 0;
+  }
+
+  function run() {
+    const btn = $('go');
+    btn.disabled = true; btn.textContent = 'Merging…';
+    setTimeout(() => {
+      try {
+        result = mergeRosters(XLSX, Object.values(files));
+        if (result.error) { showErr(result.error); result = null; return; }
+        showResults(result);
+      } catch (e) {
+        showErr('Something went wrong while merging: ' + (e && e.message || e));
+      } finally { btn.textContent = 'Merge files'; btn.disabled = Object.keys(files).length < 3; }
+    }, 30);
+  }
+
+  function showResults(r) {
+    const s = r.summary, st = s.status;
+    const stat = (v, l) => `<div class="stat"><b>${(v || 0).toLocaleString()}</b><span>${l}</span></div>`;
+    $('stats').innerHTML = stat(s.people, 'people (from ' + s.peraRows.toLocaleString() + ' PERA rows)') +
+      stat(st['Member'], 'Members') + stat(st['Non-member'], 'Non-members') + stat(st['Status unknown'], 'Status unknown') +
+      stat(s.totalQuestions, 'questions to resolve');
+    $('qtable').innerHTML = Object.entries(s.questions).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+    $('fname').textContent = r.filename;
+    $('results').hidden = false;
+    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function reset() {
+    for (const k of Object.keys(files)) delete files[k];
+    result = null; $('results').hidden = true; fileMsg.hidden = true; render();
+  }
+})();
+</script>
+</body>
+</html>
