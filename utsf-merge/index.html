@@ -36,7 +36,7 @@
   .msg { border-radius:8px; padding:12px 14px; margin-top:14px; white-space:pre-line; font-size:.93rem; }
   .msg.err { background:var(--err-bg); color:var(--err); }
   .msg.warn { background:var(--warn-bg); color:var(--warn); }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:10px; margin:6px 0 16px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:10px; margin:6px 0 16px; }
   .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
   .stat b { display:block; font-size:1.5rem; font-variant-numeric:tabular-nums; }
   .stat span { font-size:.82rem; color:var(--muted); }
@@ -89,11 +89,12 @@
     <summary>How the merge works</summary>
     <ul>
       <li><b>One row per person</b>, based on the MSU PERA file. A person's extra PERA rows (several raises or actions) become numbered columns in the order the rows appear.</li>
-      <li><b>NetID and MSU email</b> come from PERA's MSU Email and are always filled in. Every other address from any file is kept under "Other Email", with its source.</li>
+      <li><b>NetID and MSU email</b> come from PERA's MSU Email and are always filled in. Next to them, <b>All Emails</b> lists every address for the person in one cell, ready to copy, followed by each other address in its own column. The <b>Email Sources</b> column shows which file each address came from.</li>
       <li><b>Matching across files</b> uses MSU email (including department addresses such as @egr.msu.edu), then personal email via Action Builder, then exact name, then similar name. Name-based matches are flagged for you to verify.</li>
       <li><b>Membership</b> comes from NetForum: "Member" means Member, while NH-OBUM and OBUM mean Non-member. Anyone not found in NetForum is marked <i>Status unknown</i>.</li>
       <li><b>Flagged for review:</b> suggested or name-only matches, people missing from NetForum, people in a union file but not in PERA, duplicates, the same email on two different people, MSU emails that differ between files, last-name differences, and PERA rows for one person that disagree on name or department.</li>
-      <li>The download has two sheets: <b>Merged</b> and <b>Questions to resolve</b>. The second lists one issue per row and has a blank Resolution column for notes.</li>
+      <li><b>Retired:</b> anyone with a retirement note in any file (for example "(RETIRED)" after the last name in Action Builder) is moved to a separate <b>Retired</b> tab and left out of Merged and the question tabs.</li>
+      <li>The download contains <b>Merged</b>, a <b>Summary</b>, one tab per kind of question and <b>Retired</b>. When the same issue shows up in both union files, it appears as one row listing both files. Each question tab has a blank Resolution column for notes.</li>
     </ul>
   </details>
 </main>
@@ -183,10 +184,10 @@
   function showResults(r) {
     const s = r.summary, st = s.status;
     const stat = (v, l) => `<div class="stat"><b>${(v || 0).toLocaleString()}</b><span>${l}</span></div>`;
-    $('stats').innerHTML = stat(s.people, 'people (from ' + s.peraRows.toLocaleString() + ' PERA rows)') +
+    $('stats').innerHTML = stat(s.people, 'people on Merged tab') +
       stat(st['Member'], 'Members') + stat(st['Non-member'], 'Non-members') + stat(st['Status unknown'], 'Status unknown') +
-      stat(s.totalQuestions, 'questions to resolve');
-    $('qtable').innerHTML = Object.entries(s.questions).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+      stat(s.retired, 'Retired (own tab)') + stat(s.totalQuestions, 'questions to resolve');
+    $('qtable').innerHTML = '<tr><td colspan="2" style="color:var(--muted);font-size:.82rem;text-align:left;font-weight:400">Questions to resolve, one tab each in the download</td></tr>' + Object.entries(s.questions).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
     $('fname').textContent = r.filename;
     $('results').hidden = false;
     $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
